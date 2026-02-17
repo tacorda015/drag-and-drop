@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Topic Activity Builder</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <section id="homeView" class="panel">
+        <div class="section-head">
+          <h2>Topic List</h2>
+          <div class="actions-inline">
+            <button id="newTopicBtn" class="btn action-btn" type="button">
+              <iconify-icon icon="mdi:plus-circle-outline" aria-hidden="true"></iconify-icon>
+              <span>New Topic</span>
+            </button>
+            <button id="resetAllBtn" class="btn warning action-btn" type="button">
+              <iconify-icon icon="mdi:refresh" aria-hidden="true"></iconify-icon>
+              <span>Reload JSON</span>
+            </button>
+            <button id="helpBtn" class="icon-btn" type="button" aria-label="How to use">
+              <iconify-icon icon="mdi:help-circle-outline" aria-hidden="true"></iconify-icon>
+            </button>
+          </div>
+        </div>
+        <div class="table-toolbar">
+          <input id="topicSearchInput" type="text" placeholder="Search topic..." />
+          <div id="topicCount" class="count-pill">0 topics</div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="topics-table">
+            <thead>
+              <tr>
+                <th>Topic</th>
+                <th>Items</th>
+                <th>Zones</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="topicsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="editView" class="panel hidden">
+        <div class="section-head">
+          <h2 id="editorTitle">New Topic</h2>
+          <div class="actions-inline">
+            <button id="cancelEditBtn" class="btn warning action-btn" type="button">
+              <iconify-icon icon="mdi:close-circle-outline" aria-hidden="true"></iconify-icon>
+              <span>Cancel</span>
+            </button>
+            <button id="saveTopicBtn" class="btn primary action-btn" type="button">
+              <iconify-icon icon="mdi:content-save-outline" aria-hidden="true"></iconify-icon>
+              <span>Save Topic to JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label for="topicInput">Topic Title</label>
+          <input id="topicInput" type="text" placeholder="Enter topic title" />
+        </div>
+
+        <div class="field-row">
+          <label for="instructionInput">Instruction for students</label>
+          <textarea id="instructionInput" rows="2" placeholder="Write clear instructions"></textarea>
+        </div>
+
+        <div class="field-row">
+          <label for="detailsInput">Details / notes</label>
+          <textarea id="detailsInput" rows="3" placeholder="Add detail text shown in play mode"></textarea>
+        </div>
+
+        <div class="grid-2">
+          <div class="editor-box">
+            <div class="section-head compact">
+              <h3>Items</h3>
+              <button id="openItemModalBtn" class="btn action-btn" type="button">
+                <iconify-icon icon="mdi:plus-box-outline" aria-hidden="true"></iconify-icon>
+                <span>Add Item</span>
+              </button>
+            </div>
+            <p class="mini-note">Image is required. Use the magnify icon to preview image.</p>
+            <div id="itemsGrid" class="cards-grid"></div>
+          </div>
+
+          <div class="editor-box">
+            <div class="section-head compact">
+              <h3>Drop Zones</h3>
+              <button id="openZoneModalBtn" class="btn action-btn" type="button">
+                <iconify-icon icon="mdi:plus-box-multiple-outline" aria-hidden="true"></iconify-icon>
+                <span>Add Drop Zone</span>
+              </button>
+            </div>
+            <p class="mini-note">Image is optional. If not set, pastel background is used.</p>
+            <div id="zonesGrid" class="cards-grid"></div>
+          </div>
+        </div>
+
+        <div class="mapping-box">
+          <div class="section-head compact">
+            <h3>Mapping Preview (Drag and Drop)</h3>
+            <div class="actions-inline">
+              <button id="mappingLayoutToggle" class="btn" type="button">Layout: Column</button>
+            </div>
+          </div>
+          <p class="mini-note">Drag each item to its correct drop zone. This sets the mapping automatically.</p>
+          <div id="mappingWorkspace" class="play-layout layout-column"></div>
+        </div>
+      </section>
+
+      <section id="playView" class="panel hidden">
+        <div class="section-head">
+          <h2 id="playTopicTitle">Play Topic</h2>
+          <div class="actions-inline">
+            <button id="playLayoutToggle" class="btn" type="button">Layout: Column</button>
+            <button id="resetPlayBtn" class="btn action-btn" type="button">
+              <iconify-icon icon="mdi:restart" aria-hidden="true"></iconify-icon>
+              <span>Reset Items</span>
+            </button>
+            <button id="backHomeBtn" class="btn warning action-btn" type="button">
+              <iconify-icon icon="mdi:arrow-left" aria-hidden="true"></iconify-icon>
+              <span>Back to Topic List</span>
+            </button>
+            <button id="helpPlayBtn" class="icon-btn" type="button" aria-label="How to use">
+              <iconify-icon icon="mdi:help-circle-outline" aria-hidden="true"></iconify-icon>
+            </button>
+          </div>
+        </div>
+
+        <p id="instructionText" class="hint"></p>
+        <p id="detailsText" class="details"></p>
+
+        <div id="playLayout" class="play-layout layout-column">
+          <div>
+            <h3>Items</h3>
+            <div id="itemBank" class="cards-grid bank drop-target"></div>
+          </div>
+          <div>
+            <h3>Drop Zones</h3>
+            <div id="playZones" class="cards-grid play-zones"></div>
+          </div>
+        </div>
+
+        <p id="scoreText" class="score">Score: 0 / 0</p>
+      </section>
+    </main>
+
+    <div id="itemModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+      <div class="modal-body wide">
+        <div class="section-head compact">
+          <h3 id="itemModalTitle">Add Item</h3>
+          <button id="closeItemModalBtn" class="btn warning" type="button">Close</button>
+        </div>
+        <div class="field-row">
+          <label for="itemLabelInput">Item Name</label>
+          <input id="itemLabelInput" type="text" placeholder="Enter item name" />
+        </div>
+        <div class="field-row">
+          <label for="itemImageInput">Item Image</label>
+          <input id="itemImageInput" type="file" accept="image/*" />
+        </div>
+        <img id="itemImagePreview" class="upload-preview hidden" alt="Item preview" />
+        <div class="actions-inline">
+          <button id="saveItemBtn" class="btn primary action-btn" type="button">
+            <iconify-icon icon="mdi:content-save-outline" aria-hidden="true"></iconify-icon>
+            <span>Save Item</span>
+          </button>
+          <button id="clearItemBtn" class="btn action-btn" type="button">
+            <iconify-icon icon="mdi:close-outline" aria-hidden="true"></iconify-icon>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="zoneModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="zoneModalTitle">
+      <div class="modal-body wide">
+        <div class="section-head compact">
+          <h3 id="zoneModalTitle">Add Drop Zone</h3>
+          <button id="closeZoneModalBtn" class="btn warning" type="button">Close</button>
+        </div>
+        <div class="field-row">
+          <label for="zoneLabelInput">Drop Zone Name</label>
+          <input id="zoneLabelInput" type="text" placeholder="Enter drop zone name" />
+        </div>
+        <div class="field-row">
+          <label for="zoneImageInput">Drop Zone Image (Optional)</label>
+          <input id="zoneImageInput" type="file" accept="image/*" />
+        </div>
+        <img id="zoneImagePreview" class="upload-preview hidden" alt="Zone preview" />
+        <div class="actions-inline">
+          <button id="saveZoneBtn" class="btn primary action-btn" type="button">
+            <iconify-icon icon="mdi:content-save-outline" aria-hidden="true"></iconify-icon>
+            <span>Save Zone</span>
+          </button>
+          <button id="clearZoneBtn" class="btn action-btn" type="button">
+            <iconify-icon icon="mdi:close-outline" aria-hidden="true"></iconify-icon>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="imageModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="imageModalTitle">
+      <div class="modal-body image-viewer">
+        <div class="section-head compact">
+          <h3 id="imageModalTitle">Image Preview</h3>
+          <button id="closeImageModalBtn" class="btn warning" type="button">Close</button>
+        </div>
+        <img id="imageModalContent" class="zoom-image" alt="Preview" />
+      </div>
+    </div>
+
+    <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-body">
+        <h3 id="helpTitle">How to Use</h3>
+        <ol>
+          <li>Create or update a topic from Topic List.</li>
+          <li>Use Add Item and Add Drop Zone buttons to open modal forms.</li>
+          <li>Use mapping drag-and-drop to assign each item to a zone.</li>
+          <li>Save Topic to JSON, then click Play.</li>
+          <li>In Play mode, use Layout toggle for column or row view.</li>
+          <li>Click magnify icon on cards to view larger image.</li>
+        </ol>
+        <button id="closeHelpBtn" class="btn" type="button">Close</button>
+      </div>
+    </div>
+
+    <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
