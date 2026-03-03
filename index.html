@@ -35,6 +35,7 @@
             <thead>
               <tr>
                 <th>Topic</th>
+                <th>Type</th>
                 <th>Items</th>
                 <th>Zones</th>
                 <th>Actions</th>
@@ -66,6 +67,15 @@
         </div>
 
         <div class="field-row">
+          <label for="activityTypeInput">Activity Type</label>
+          <select id="activityTypeInput">
+            <option value="drag_drop">Drag and Drop</option>
+            <option value="4_pics_1_word">4 Pics 1 Word</option>
+          </select>
+        </div>
+        <p id="activityModeHint" class="mode-hint"></p>
+
+        <div class="field-row">
           <label for="instructionInput">Instruction for students</label>
           <textarea id="instructionInput" rows="2" placeholder="Write clear instructions"></textarea>
         </div>
@@ -75,7 +85,7 @@
           <textarea id="detailsInput" rows="3" placeholder="Add detail text shown in play mode"></textarea>
         </div>
 
-        <div class="grid-2">
+        <div id="dragDropEditorSections" class="grid-2">
           <div class="editor-box">
             <div class="section-head compact">
               <h3>Items</h3>
@@ -101,15 +111,52 @@
           </div>
         </div>
 
-        <div class="mapping-box">
+        <div id="mappingSection" class="mapping-box">
           <div class="section-head compact">
             <h3>Mapping Preview (Drag and Drop)</h3>
             <div class="actions-inline">
-              <button id="mappingLayoutToggle" class="btn" type="button">Layout: Column</button>
+              <button id="mappingLayoutToggle" class="btn" type="button">Layout: Row</button>
             </div>
           </div>
           <p class="mini-note">Drag each item to its correct drop zone. This sets the mapping automatically.</p>
-          <div id="mappingWorkspace" class="play-layout layout-column"></div>
+          <div id="mappingWorkspace" class="play-layout layout-row"></div>
+        </div>
+
+        <div id="wordEditorSection" class="editor-box hidden">
+          <div class="section-head compact">
+            <h3>4 Pics 1 Word Setup</h3>
+          </div>
+          <p class="mini-note">Upload exactly 4 images and set the correct answer word.</p>
+          <div class="grid-2">
+            <div class="field-row">
+              <label for="wordImage1">Image 1</label>
+              <input id="wordImage1" type="file" accept="image/*" />
+              <img id="wordPreview1" class="upload-preview hidden" alt="Word image 1 preview" />
+            </div>
+            <div class="field-row">
+              <label for="wordImage2">Image 2</label>
+              <input id="wordImage2" type="file" accept="image/*" />
+              <img id="wordPreview2" class="upload-preview hidden" alt="Word image 2 preview" />
+            </div>
+            <div class="field-row">
+              <label for="wordImage3">Image 3</label>
+              <input id="wordImage3" type="file" accept="image/*" />
+              <img id="wordPreview3" class="upload-preview hidden" alt="Word image 3 preview" />
+            </div>
+            <div class="field-row">
+              <label for="wordImage4">Image 4</label>
+              <input id="wordImage4" type="file" accept="image/*" />
+              <img id="wordPreview4" class="upload-preview hidden" alt="Word image 4 preview" />
+            </div>
+          </div>
+          <div class="field-row">
+            <label for="wordAnswerInput">Correct Answer</label>
+            <input id="wordAnswerInput" type="text" placeholder="Example: FARM" />
+          </div>
+          <div class="field-row">
+            <label for="wordHintsInput">Hints for teacher (one hint per line)</label>
+            <textarea id="wordHintsInput" rows="4" placeholder="Example:\nIt is a place.\nAnimals live here."></textarea>
+          </div>
         </div>
       </section>
 
@@ -117,7 +164,7 @@
         <div class="section-head">
           <h2 id="playTopicTitle">Play Topic</h2>
           <div class="actions-inline">
-            <button id="playLayoutToggle" class="btn" type="button">Layout: Column</button>
+            <button id="playLayoutToggle" class="btn" type="button">Layout: Row</button>
             <button id="resetPlayBtn" class="btn action-btn" type="button">
               <iconify-icon icon="mdi:restart" aria-hidden="true"></iconify-icon>
               <span>Reset Items</span>
@@ -135,18 +182,39 @@
         <p id="instructionText" class="hint"></p>
         <p id="detailsText" class="details"></p>
 
-        <div id="playLayout" class="play-layout layout-column">
-          <div>
-            <h3>Items</h3>
-            <div id="itemBank" class="cards-grid bank drop-target"></div>
+        <div id="dragDropPlaySection">
+          <div id="playLayout" class="play-layout layout-column">
+            <div>
+              <h3>Items</h3>
+              <div id="itemBank" class="cards-grid bank drop-target"></div>
+            </div>
+            <div>
+              <h3>Drop Zones</h3>
+              <div id="playZones" class="cards-grid play-zones"></div>
+            </div>
           </div>
-          <div>
-            <h3>Drop Zones</h3>
-            <div id="playZones" class="cards-grid play-zones"></div>
-          </div>
+          <p id="scoreText" class="score">Score: 0 / 0</p>
         </div>
 
-        <p id="scoreText" class="score">Score: 0 / 0</p>
+        <div id="wordPlaySection" class="hidden">
+          <div class="word-play-shell">
+            <p class="mini-note">How to play: Look at the 4 images, then tap letters to fill the blanks. Tap a filled blank to remove the letter.</p>
+            <div id="wordPlayImages" class="word-images-grid"></div>
+            <div id="wordAnswerSlots" class="answer-slots"></div>
+            <div id="wordLettersBank" class="letters-bank"></div>
+            <div class="word-actions">
+              <button id="wordHintBtn" class="btn action-btn" type="button">
+                <iconify-icon icon="mdi:lightbulb-on-outline" aria-hidden="true"></iconify-icon>
+                <span>Show Hint</span>
+              </button>
+              <button id="resetWordBtn" class="btn action-btn" type="button">
+                <iconify-icon icon="mdi:restart" aria-hidden="true"></iconify-icon>
+                <span>Reset Letters</span>
+              </button>
+            </div>
+            <p id="wordStatusText" class="score"></p>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -220,14 +288,55 @@
       <div class="modal-body">
         <h3 id="helpTitle">How to Use</h3>
         <ol>
-          <li>Create or update a topic from Topic List.</li>
-          <li>Use Add Item and Add Drop Zone buttons to open modal forms.</li>
-          <li>Use mapping drag-and-drop to assign each item to a zone.</li>
+          <li>Create or update a topic from Topic List, then choose Activity Type.</li>
+          <li>For Drag and Drop: add items and drop zones, then map items to zones in Mapping Preview.</li>
+          <li>For 4 Pics 1 Word: upload exactly 4 images, set one correct answer word, and add hints if needed.</li>
           <li>Save Topic to JSON, then click Play.</li>
-          <li>In Play mode, use Layout toggle for column or row view.</li>
-          <li>Click magnify icon on cards to view larger image.</li>
+          <li>In 4 Pics 1 Word play: tap letters to fill blanks; tap a filled blank to remove the letter; use Show Hint to open hints one by one.</li>
+          <li>Use Reset buttons to restart item placements or letter guesses.</li>
+          <li>Use magnify icon on images to open large preview for students.</li>
         </ol>
         <button id="closeHelpBtn" class="btn" type="button">Close</button>
+      </div>
+    </div>
+
+    <div id="successModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+      <div class="modal-body success-modal-body">
+        <div class="success-icon">
+          <div class="swal-success-icon" aria-hidden="true">
+            <span class="swal-success-ring"></span>
+            <span class="swal-success-line swal-success-line-tip"></span>
+            <span class="swal-success-line swal-success-line-long"></span>
+          </div>
+        </div>
+        <div id="successConfetti" class="success-confetti hidden" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <p id="successEyebrow" class="success-eyebrow">Success</p>
+        <div class="section-head compact success-head">
+          <h3 id="successTitle">Great work</h3>
+        </div>
+        <p id="successMessage" class="success-message"></p>
+        <div class="success-actions">
+          <button id="closeSuccessBtn" class="btn" type="button">Close</button>
+          <button id="nextSuccessBtn" class="btn primary" type="button">Next Activity</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hintModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hintTitle">
+      <div class="modal-body hint-modal-body">
+        <div class="section-head compact">
+          <h3 id="hintTitle">Hint</h3>
+        </div>
+        <div id="hintProgressText" class="hint-progress"></div>
+        <p id="hintMessage" class="hint-message"></p>
+        <div id="hintAnswerLetters" class="hint-answer-letters"></div>
+        <div class="success-actions">
+          <button id="closeHintBtn" class="btn warning" type="button">Close</button>
+          <button id="nextHintBtn" class="btn primary" type="button">Next Hint</button>
+        </div>
       </div>
     </div>
 

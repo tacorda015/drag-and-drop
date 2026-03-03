@@ -36,12 +36,21 @@ const state = {
     zoneEditId: null,
   },
   mapping: {
-    layout: "column",
+    layout: "row",
   },
   play: {
     topicId: null,
     placements: {},
-    layout: "column",
+    layout: "row",
+    completionShown: false,
+    hintIndex: 0,
+    letterHintIndices: [],
+    fixedHintIndices: [],
+    wordGame: {
+      pool: [],
+      slots: [],
+      answer: "",
+    },
   },
   audio: {
     ctx: null,
@@ -64,8 +73,23 @@ const els = {
   cancelEditBtn: document.getElementById("cancelEditBtn"),
   saveTopicBtn: document.getElementById("saveTopicBtn"),
   topicInput: document.getElementById("topicInput"),
+  activityTypeInput: document.getElementById("activityTypeInput"),
+  activityModeHint: document.getElementById("activityModeHint"),
   instructionInput: document.getElementById("instructionInput"),
   detailsInput: document.getElementById("detailsInput"),
+  dragDropEditorSection: document.getElementById("dragDropEditorSections"),
+  mappingSection: document.getElementById("mappingSection"),
+  wordEditorSection: document.getElementById("wordEditorSection"),
+  wordImage1: document.getElementById("wordImage1"),
+  wordImage2: document.getElementById("wordImage2"),
+  wordImage3: document.getElementById("wordImage3"),
+  wordImage4: document.getElementById("wordImage4"),
+  wordPreview1: document.getElementById("wordPreview1"),
+  wordPreview2: document.getElementById("wordPreview2"),
+  wordPreview3: document.getElementById("wordPreview3"),
+  wordPreview4: document.getElementById("wordPreview4"),
+  wordAnswerInput: document.getElementById("wordAnswerInput"),
+  wordHintsInput: document.getElementById("wordHintsInput"),
   openItemModalBtn: document.getElementById("openItemModalBtn"),
   openZoneModalBtn: document.getElementById("openZoneModalBtn"),
   itemModal: document.getElementById("itemModal"),
@@ -98,12 +122,33 @@ const els = {
   itemBank: document.getElementById("itemBank"),
   playZones: document.getElementById("playZones"),
   scoreText: document.getElementById("scoreText"),
+  dragDropPlaySection: document.getElementById("dragDropPlaySection"),
+  wordPlaySection: document.getElementById("wordPlaySection"),
+  wordPlayImages: document.getElementById("wordPlayImages"),
+  wordAnswerSlots: document.getElementById("wordAnswerSlots"),
+  wordLettersBank: document.getElementById("wordLettersBank"),
+  wordStatusText: document.getElementById("wordStatusText"),
+  wordHintBtn: document.getElementById("wordHintBtn"),
+  resetWordBtn: document.getElementById("resetWordBtn"),
   imageModal: document.getElementById("imageModal"),
   imageModalContent: document.getElementById("imageModalContent"),
   imageModalTitle: document.getElementById("imageModalTitle"),
   closeImageModalBtn: document.getElementById("closeImageModalBtn"),
   helpModal: document.getElementById("helpModal"),
   closeHelpBtn: document.getElementById("closeHelpBtn"),
+  successModal: document.getElementById("successModal"),
+  successConfetti: document.getElementById("successConfetti"),
+  successEyebrow: document.getElementById("successEyebrow"),
+  successTitle: document.getElementById("successTitle"),
+  successMessage: document.getElementById("successMessage"),
+  nextSuccessBtn: document.getElementById("nextSuccessBtn"),
+  closeSuccessBtn: document.getElementById("closeSuccessBtn"),
+  hintModal: document.getElementById("hintModal"),
+  hintProgressText: document.getElementById("hintProgressText"),
+  hintMessage: document.getElementById("hintMessage"),
+  hintAnswerLetters: document.getElementById("hintAnswerLetters"),
+  closeHintBtn: document.getElementById("closeHintBtn"),
+  nextHintBtn: document.getElementById("nextHintBtn"),
 };
 
 const ICONS = {
@@ -138,6 +183,7 @@ function normalizeDataShape(raw) {
     topics: raw.topics.map((topic) => ({
       id: topic.id || createId("topic"),
       title: topic.title || "Untitled Topic",
+      activityType: topic.activityType || "drag_drop",
       instruction: topic.instruction || "Drag each item to the correct drop zone.",
       details: topic.details || "",
       items: (topic.items || []).map((item) => ({
@@ -151,6 +197,16 @@ function normalizeDataShape(raw) {
         imageUrl: zone.imageUrl || "",
       })),
       mappings: topic.mappings || [],
+      fourPicsWord: {
+        images: [
+          topic.fourPicsWord?.images?.[0] || "",
+          topic.fourPicsWord?.images?.[1] || "",
+          topic.fourPicsWord?.images?.[2] || "",
+          topic.fourPicsWord?.images?.[3] || "",
+        ],
+        answer: topic.fourPicsWord?.answer || "",
+        hints: Array.isArray(topic.fourPicsWord?.hints) ? topic.fourPicsWord.hints.filter((hint) => !!String(hint).trim()) : [],
+      },
     })),
   };
 }
@@ -216,6 +272,22 @@ function getTopicById(topicId) {
 
 function getPlayTopic() {
   return getTopicById(state.play.topicId);
+}
+
+function getNextTopicId(currentTopicId) {
+  const currentIndex = state.data.topics.findIndex((topic) => topic.id === currentTopicId);
+  if (currentIndex === -1) return "";
+  return state.data.topics[currentIndex + 1]?.id || "";
+}
+
+function buildRandomLetterHintIndices(answer) {
+  const chars = (answer || "").split("");
+  const indices = chars.map((_, index) => index);
+  for (let i = indices.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  return indices.slice(0, Math.min(2, indices.length));
 }
 
 function getEditorDraft() {
@@ -307,6 +379,55 @@ async function playDropSound(correct) {
   }
 }
 
+async function playUiToneSequence(steps, volume = 0.1) {
+  try {
+    const ctx = ensureAudioContext();
+    if (ctx.state === "suspended") {
+      await ctx.resume();
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    gain.connect(ctx.destination);
+
+    const start = ctx.currentTime;
+    steps.forEach((step) => {
+      const osc = ctx.createOscillator();
+      osc.type = step.type || "triangle";
+      osc.frequency.value = step.frequency;
+      osc.connect(gain);
+      osc.start(start + step.at);
+      osc.stop(start + step.at + step.duration);
+    });
+  } catch (_err) {
+    // ignored
+  }
+}
+
+async function playPickUpSound() {
+  await playUiToneSequence(
+    [
+      { at: 0, duration: 0.06, frequency: 420, type: "triangle" },
+      { at: 0.06, duration: 0.08, frequency: 560, type: "triangle" },
+    ],
+    0.08
+  );
+}
+
+async function playLetterClickSound() {
+  await playUiToneSequence([{ at: 0, duration: 0.06, frequency: 640, type: "sine" }], 0.06);
+}
+
+async function playResetSound() {
+  await playUiToneSequence(
+    [
+      { at: 0, duration: 0.08, frequency: 520, type: "sine" },
+      { at: 0.09, duration: 0.08, frequency: 420, type: "sine" },
+    ],
+    0.08
+  );
+}
+
 function getItemStatus(topic, itemId) {
   const placedZone = state.play.placements[itemId];
   if (!placedZone) return "";
@@ -364,6 +485,88 @@ function closeImageModal() {
   els.imageModalContent.src = "";
 }
 
+function openSuccessModal(title, message) {
+  const currentTopic = getPlayTopic();
+  const nextTopicId = getNextTopicId(state.play.topicId);
+  const isFinalActivity = !nextTopicId;
+  els.successEyebrow.textContent = isFinalActivity ? "Congratulations" : "Success";
+  els.successTitle.textContent = isFinalActivity ? "All Activities Complete" : title;
+  els.successMessage.textContent = isFinalActivity
+    ? `You finished the last activity${currentTopic ? `: "${currentTopic.title}"` : ""}.`
+    : message;
+  els.nextSuccessBtn.dataset.topicId = nextTopicId;
+  els.nextSuccessBtn.classList.toggle("hidden", !nextTopicId);
+  els.successConfetti.classList.remove("hidden");
+  els.successModal.classList.toggle("final-success", isFinalActivity);
+  els.successModal.classList.remove("hidden");
+}
+
+function closeSuccessModal() {
+  els.successModal.classList.add("hidden");
+}
+
+function getWordHints(topic) {
+  return (topic?.fourPicsWord?.hints || []).filter((hint) => !!String(hint).trim());
+}
+
+function syncWordPoolUsageFromSlots() {
+  const usage = {};
+  state.play.wordGame.slots.forEach((char) => {
+    if (!char) return;
+    usage[char] = (usage[char] || 0) + 1;
+  });
+
+  state.play.wordGame.pool.forEach((entry) => {
+    if (usage[entry.char] > 0) {
+      entry.used = true;
+      usage[entry.char] -= 1;
+    } else {
+      entry.used = false;
+    }
+  });
+}
+
+function applyLetterHintsToSlots(topic) {
+  const answerChars = sanitizeAnswer(topic?.fourPicsWord?.answer || "").split("");
+  const hintIndices = state.play.letterHintIndices || [];
+  if (!answerChars.length || !hintIndices.length) return;
+
+  state.play.fixedHintIndices = [...hintIndices];
+  hintIndices.forEach((answerIndex) => {
+    state.play.wordGame.slots[answerIndex] = answerChars[answerIndex];
+  });
+
+  syncWordPoolUsageFromSlots();
+}
+
+function renderHintModal(topic) {
+  const hints = getWordHints(topic);
+  const totalSteps = hints.length > 0 ? hints.length : 1;
+  const safeIndex = Math.min(state.play.hintIndex, totalSteps - 1);
+  state.play.hintIndex = safeIndex;
+  els.hintProgressText.textContent = `Hint ${safeIndex + 1} of ${totalSteps}`;
+  els.hintMessage.textContent = hints[safeIndex] || "Two correct letters were added to the answer blanks.";
+  els.hintAnswerLetters.innerHTML = "";
+  els.nextHintBtn.disabled = safeIndex >= totalSteps - 1;
+}
+
+function openHintModal() {
+  const topic = getPlayTopic();
+  if (!topic || topic.activityType !== "4_pics_1_word") return;
+  if (!state.play.letterHintIndices.length) {
+    state.play.letterHintIndices = buildRandomLetterHintIndices(sanitizeAnswer(topic.fourPicsWord.answer || ""));
+  }
+  applyLetterHintsToSlots(topic);
+  state.play.hintIndex = 0;
+  renderPlay();
+  renderHintModal(topic);
+  els.hintModal.classList.remove("hidden");
+}
+
+function closeHintModal() {
+  els.hintModal.classList.add("hidden");
+}
+
 function renderHome() {
   showView("home");
   const query = state.homeSearch.trim().toLowerCase();
@@ -374,7 +577,7 @@ function renderHome() {
     const emptyText = state.data.topics.length
       ? "No topic matches your search."
       : 'No topics yet. Click "New Topic".';
-    els.topicsTableBody.innerHTML = `<tr><td colspan="4">${emptyText}</td></tr>`;
+    els.topicsTableBody.innerHTML = `<tr><td colspan="5">${emptyText}</td></tr>`;
     return;
   }
 
@@ -383,8 +586,9 @@ function renderHome() {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td>${topic.title}</td>
-      <td><span class="count-chip">${topic.items.length}</span></td>
-      <td><span class="count-chip">${topic.zones.length}</span></td>
+      <td><span class="type-chip">${topic.activityType === "4_pics_1_word" ? "4 Pics 1 Word" : "Drag & Drop"}</span></td>
+      <td><span class="count-chip">${topic.activityType === "drag_drop" ? topic.items.length : "-"}</span></td>
+      <td><span class="count-chip">${topic.activityType === "drag_drop" ? topic.zones.length : "-"}</span></td>
       <td>
         <div class="actions-inline table-actions">
           <button class="btn action-btn table-btn" type="button" data-action="update" data-topic-id="${topic.id}">
@@ -421,10 +625,93 @@ function resetZoneForm() {
   setImagePreview(els.zoneImagePreview, "");
 }
 
+function closeBuilderModals() {
+  closeItemModal();
+  closeZoneModal();
+}
+
+function updateActivityModeHint() {
+  const draft = getEditorDraft();
+  if (!draft) return;
+
+  if (draft.activityType === "4_pics_1_word") {
+    els.activityModeHint.textContent =
+      "4 Pics 1 Word mode: Drag-and-drop fields and item/zone dialogs are disabled. Upload 4 images, set the answer word, and add optional hints.";
+    return;
+  }
+
+  els.activityModeHint.textContent =
+    "Drag and Drop mode: Configure items, drop zones, and mapping preview.";
+}
+
+function toggleEditorSections() {
+  const draft = getEditorDraft();
+  const isDragDrop = draft.activityType === "drag_drop";
+  // Enforce visibility with both class and inline display to avoid CSS-order/cached-style issues.
+  els.dragDropEditorSection.classList.toggle("hidden", !isDragDrop);
+  els.mappingSection.classList.toggle("hidden", !isDragDrop);
+  els.wordEditorSection.classList.toggle("hidden", isDragDrop);
+  els.dragDropEditorSection.style.display = isDragDrop ? "grid" : "none";
+  els.mappingSection.style.display = isDragDrop ? "block" : "none";
+  els.wordEditorSection.style.display = isDragDrop ? "none" : "block";
+  if (!isDragDrop) {
+    closeBuilderModals();
+  }
+  updateActivityModeHint();
+}
+
+function syncWordEditorFields() {
+  const draft = getEditorDraft();
+  const images = draft.fourPicsWord.images || ["", "", "", ""];
+  setImagePreview(els.wordPreview1, images[0] || "");
+  setImagePreview(els.wordPreview2, images[1] || "");
+  setImagePreview(els.wordPreview3, images[2] || "");
+  setImagePreview(els.wordPreview4, images[3] || "");
+  els.wordAnswerInput.value = draft.fourPicsWord.answer || "";
+  els.wordHintsInput.value = (draft.fourPicsWord.hints || []).join("\n");
+}
+
+function sanitizeAnswer(text) {
+  return (text || "").toUpperCase().replace(/\s+/g, "");
+}
+
+function parseHints(text) {
+  return (text || "")
+    .split(/\r?\n/)
+    .map((hint) => hint.trim())
+    .filter(Boolean);
+}
+
+function buildWordPool(answer) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const answerChars = answer.split("");
+  const minTotal = Math.max(10, answerChars.length + 4);
+  const distractorCount = minTotal - answerChars.length;
+  const letters = [...answerChars];
+  for (let i = 0; i < distractorCount; i += 1) {
+    letters.push(alphabet[Math.floor(Math.random() * alphabet.length)]);
+  }
+  for (let i = letters.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [letters[i], letters[j]] = [letters[j], letters[i]];
+  }
+  return letters.map((char, idx) => ({ id: `pool-${idx}-${char}`, char, used: false }));
+}
+
+function resetWordGame(topic) {
+  const answer = sanitizeAnswer(topic.fourPicsWord.answer || "");
+  state.play.wordGame.answer = answer;
+  state.play.wordGame.slots = new Array(answer.length).fill("");
+  state.play.wordGame.pool = buildWordPool(answer);
+}
+
 function openItemModal(itemId = "") {
+  const draft = getEditorDraft();
+  if (!draft || draft.activityType !== "drag_drop") {
+    return;
+  }
   resetItemForm();
   if (itemId) {
-    const draft = getEditorDraft();
     const item = draft.items.find((entry) => entry.id === itemId);
     if (!item) return;
 
@@ -443,9 +730,12 @@ function closeItemModal() {
 }
 
 function openZoneModal(zoneId = "") {
+  const draft = getEditorDraft();
+  if (!draft || draft.activityType !== "drag_drop") {
+    return;
+  }
   resetZoneForm();
   if (zoneId) {
-    const draft = getEditorDraft();
     const zone = draft.zones.find((entry) => entry.id === zoneId);
     if (!zone) return;
 
@@ -501,6 +791,7 @@ function buildMappingItemCard(item) {
 
   card.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData("text/plain", item.id);
+    playPickUpSound();
   });
 
   return card;
@@ -598,12 +889,19 @@ function renderEditor() {
 
   els.editorTitle.textContent = state.editor.mode === "new" ? "New Topic" : `Update Topic: ${draft.title}`;
   els.topicInput.value = draft.title;
+  els.activityTypeInput.value = draft.activityType || "drag_drop";
   els.instructionInput.value = draft.instruction;
   els.detailsInput.value = draft.details;
   els.mappingLayoutToggle.textContent = `Layout: ${state.mapping.layout === "row" ? "Row" : "Column"}`;
+  toggleEditorSections();
+  syncWordEditorFields();
 
   renderEditorCards();
-  renderMappingWorkspace();
+  if (draft.activityType === "drag_drop") {
+    renderMappingWorkspace();
+  } else {
+    els.mappingWorkspace.innerHTML = "";
+  }
 }
 
 function buildPlayCard(item, statusClass = "", sizeClass = "") {
@@ -621,9 +919,80 @@ function buildPlayCard(item, statusClass = "", sizeClass = "") {
 
   card.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData("text/plain", item.id);
+    playPickUpSound();
   });
 
   return card;
+}
+
+function renderWordGame(topic) {
+  els.dragDropPlaySection.classList.add("hidden");
+  els.wordPlaySection.classList.remove("hidden");
+  els.scoreText.classList.add("hidden");
+  els.playLayoutToggle.classList.add("hidden");
+  els.resetPlayBtn.classList.add("hidden");
+
+  const images = topic.fourPicsWord.images || ["", "", "", ""];
+  els.wordPlayImages.innerHTML = images
+    .map(
+      (img, idx) => `
+      <div class="word-image-card">
+        <img src="${img || ""}" alt="Word image ${idx + 1}" class="word-image-fit" />
+        <button class="icon-mini word-zoom" type="button" data-action="zoom" data-image-url="${img || ""}" data-title="Image ${idx + 1}">
+          ${ICONS.zoom}
+        </button>
+      </div>
+    `
+    )
+    .join("");
+  const hints = getWordHints(topic);
+  const hasHintContent = hints.length > 0 || sanitizeAnswer(topic.fourPicsWord.answer || "").length > 0;
+  els.wordHintBtn.disabled = !hasHintContent;
+  setActionButtonLabel(
+    els.wordHintBtn,
+    '<iconify-icon icon="mdi:lightbulb-on-outline" aria-hidden="true"></iconify-icon>',
+    hasHintContent ? "Show Hint" : "No Hint"
+  );
+
+  els.wordAnswerSlots.innerHTML = "";
+  state.play.wordGame.slots.forEach((char, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `slot-box${state.play.fixedHintIndices.includes(idx) ? " fixed-hint" : ""}`;
+    btn.dataset.slotIndex = String(idx);
+    btn.textContent = char || "_";
+    els.wordAnswerSlots.appendChild(btn);
+  });
+
+  els.wordLettersBank.innerHTML = "";
+  state.play.wordGame.pool.forEach((entry) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `letter-chip${entry.used ? " used" : ""}`;
+    btn.dataset.letterId = entry.id;
+    btn.textContent = entry.char;
+    btn.disabled = entry.used;
+    els.wordLettersBank.appendChild(btn);
+  });
+
+  const answer = state.play.wordGame.answer;
+  const guess = state.play.wordGame.slots.join("");
+  if (guess.length === answer.length && !state.play.wordGame.slots.includes("")) {
+    if (guess === answer) {
+      els.wordStatusText.textContent = "Correct!";
+      els.wordStatusText.className = "score word-correct";
+      if (!state.play.completionShown) {
+        state.play.completionShown = true;
+        openSuccessModal("Correct Answer", `You solved "${topic.title}".`);
+      }
+    } else {
+      els.wordStatusText.textContent = "Try again.";
+      els.wordStatusText.className = "score word-wrong";
+    }
+  } else {
+    els.wordStatusText.textContent = "";
+    els.wordStatusText.className = "score";
+  }
 }
 
 function renderPlay() {
@@ -638,6 +1007,17 @@ function renderPlay() {
   els.playTopicTitle.textContent = topic.title;
   els.instructionText.textContent = topic.instruction || "Drag each item to the correct drop zone.";
   els.detailsText.textContent = topic.details || "";
+
+  if (topic.activityType === "4_pics_1_word") {
+    renderWordGame(topic);
+    return;
+  }
+
+  els.dragDropPlaySection.classList.remove("hidden");
+  els.wordPlaySection.classList.add("hidden");
+  els.scoreText.classList.remove("hidden");
+  els.playLayoutToggle.classList.remove("hidden");
+  els.resetPlayBtn.classList.remove("hidden");
 
   els.playLayout.classList.toggle("layout-row", state.play.layout === "row");
   els.playLayout.classList.toggle("layout-column", state.play.layout !== "row");
@@ -690,6 +1070,10 @@ function renderPlay() {
   });
 
   els.scoreText.textContent = `Score: ${getScore(topic)} / ${topic.items.length}`;
+  if (topic.items.length > 0 && getScore(topic) === topic.items.length && !state.play.completionShown) {
+    state.play.completionShown = true;
+    openSuccessModal("Activity Complete", `All items are in the correct drop zones for "${topic.title}".`);
+  }
 }
 
 async function readFileAsDataURL(file) {
@@ -724,6 +1108,19 @@ async function handleZoneImagePreview() {
   }
 
   setImagePreview(els.zoneImagePreview, await readFileAsDataURL(file));
+}
+
+async function handleWordImageUpload(index, fileInputEl, previewEl) {
+  const draft = getEditorDraft();
+  const file = fileInputEl.files[0];
+  if (!file) {
+    setImagePreview(previewEl, draft.fourPicsWord.images[index] || "");
+    return;
+  }
+
+  const dataUrl = await readFileAsDataURL(file);
+  draft.fourPicsWord.images[index] = dataUrl;
+  setImagePreview(previewEl, dataUrl);
 }
 
 async function saveItemFromForm() {
@@ -811,21 +1208,39 @@ function validateTopicBeforeSave(draft) {
     return false;
   }
 
-  if (!draft.items.length || !draft.zones.length) {
-    alert("Please add at least one item and one drop zone.");
-    return false;
+  if (draft.activityType === "drag_drop") {
+    if (!draft.items.length || !draft.zones.length) {
+      alert("Please add at least one item and one drop zone.");
+      return false;
+    }
+
+    const allMapped = draft.items.every((item) => !!getMappingZoneId(draft, item.id));
+    if (!allMapped) {
+      alert("Please map every item to a drop zone in Mapping Preview.");
+      return false;
+    }
   }
 
-  const allMapped = draft.items.every((item) => !!getMappingZoneId(draft, item.id));
-  if (!allMapped) {
-    alert("Please map every item to a drop zone in Mapping Preview.");
-    return false;
+  if (draft.activityType === "4_pics_1_word") {
+    const images = draft.fourPicsWord.images || [];
+    const hasAllImages = images.length === 4 && images.every((img) => !!img);
+    if (!hasAllImages) {
+      alert("Please upload all 4 images for 4 Pics 1 Word.");
+      return false;
+    }
+
+    const answer = sanitizeAnswer(draft.fourPicsWord.answer || "");
+    if (answer.length < 2) {
+      alert("Please enter a valid answer word (at least 2 characters).");
+      return false;
+    }
   }
 
   return true;
 }
 
 function openEditor(topicId = "") {
+  state.mapping.layout = "row";
   if (topicId) {
     const topic = getTopicById(topicId);
     if (!topic) return;
@@ -839,24 +1254,34 @@ function openEditor(topicId = "") {
     state.editor.draft = {
       id: createId("topic"),
       title: "",
+      activityType: "drag_drop",
       instruction: "Drag each item to the correct drop zone.",
       details: "",
       items: [],
       zones: [],
       mappings: [],
+      fourPicsWord: {
+        images: ["", "", "", ""],
+        answer: "",
+        hints: [],
+      },
     };
   }
 
   resetItemForm();
   resetZoneForm();
+  closeBuilderModals();
   renderEditor();
 }
 
 async function saveEditorTopic() {
   const draft = getEditorDraft();
   draft.title = els.topicInput.value.trim();
+  draft.activityType = els.activityTypeInput.value;
   draft.instruction = els.instructionInput.value.trim();
   draft.details = els.detailsInput.value.trim();
+  draft.fourPicsWord.answer = sanitizeAnswer(els.wordAnswerInput.value);
+  draft.fourPicsWord.hints = parseHints(els.wordHintsInput.value);
 
   if (!validateTopicBeforeSave(draft)) {
     return;
@@ -900,7 +1325,16 @@ async function deleteTopic(topicId) {
 function startPlay(topicId) {
   state.play.topicId = topicId;
   state.play.placements = {};
-  state.play.layout = "column";
+  state.play.layout = "row";
+  state.play.completionShown = false;
+  state.play.hintIndex = 0;
+  state.play.letterHintIndices = [];
+  state.play.fixedHintIndices = [];
+  const topic = getPlayTopic();
+  if (topic && topic.activityType === "4_pics_1_word") {
+    state.play.letterHintIndices = buildRandomLetterHintIndices(sanitizeAnswer(topic.fourPicsWord.answer || ""));
+    resetWordGame(topic);
+  }
   unlockAudio();
   renderPlay();
 }
@@ -929,6 +1363,11 @@ function attachEditorInputSync() {
     const draft = getEditorDraft();
     if (draft) draft.details = els.detailsInput.value;
   });
+
+  els.wordHintsInput.addEventListener("input", () => {
+    const draft = getEditorDraft();
+    if (draft) draft.fourPicsWord.hints = parseHints(els.wordHintsInput.value);
+  });
 }
 
 function bindZoomClick(container) {
@@ -948,6 +1387,17 @@ function attachEvents() {
   els.topicSearchInput.addEventListener("input", () => {
     state.homeSearch = els.topicSearchInput.value;
     renderHome();
+  });
+  els.activityTypeInput.addEventListener("change", () => {
+    const draft = getEditorDraft();
+    if (!draft) return;
+    draft.activityType = els.activityTypeInput.value;
+    if (draft.activityType === "4_pics_1_word" && !draft.instruction) {
+      draft.instruction = "Look at 4 images and guess the correct word.";
+      els.instructionInput.value = draft.instruction;
+    }
+    toggleEditorSections();
+    renderEditor();
   });
   els.cancelEditBtn.addEventListener("click", renderHome);
   els.saveTopicBtn.addEventListener("click", async () => {
@@ -973,6 +1423,25 @@ function attachEvents() {
     } catch (err) {
       alert(err.message || "Failed to preview image.");
     }
+  });
+
+  els.wordImage1.addEventListener("change", async () => {
+    await handleWordImageUpload(0, els.wordImage1, els.wordPreview1);
+  });
+  els.wordImage2.addEventListener("change", async () => {
+    await handleWordImageUpload(1, els.wordImage2, els.wordPreview2);
+  });
+  els.wordImage3.addEventListener("change", async () => {
+    await handleWordImageUpload(2, els.wordImage3, els.wordPreview3);
+  });
+  els.wordImage4.addEventListener("change", async () => {
+    await handleWordImageUpload(3, els.wordImage4, els.wordPreview4);
+  });
+  els.wordAnswerInput.addEventListener("input", () => {
+    const draft = getEditorDraft();
+    if (!draft) return;
+    draft.fourPicsWord.answer = sanitizeAnswer(els.wordAnswerInput.value);
+    els.wordAnswerInput.value = draft.fourPicsWord.answer;
   });
 
   els.saveItemBtn.addEventListener("click", async () => {
@@ -1051,9 +1520,81 @@ function attachEvents() {
     renderPlay();
   });
 
-  els.resetPlayBtn.addEventListener("click", () => {
+  els.resetPlayBtn.addEventListener("click", async () => {
     state.play.placements = {};
+    state.play.completionShown = false;
+    closeHintModal();
+    await playResetSound();
     renderPlay();
+  });
+
+  els.wordLettersBank.addEventListener("click", async (e) => {
+    const topic = getPlayTopic();
+    if (!topic || topic.activityType !== "4_pics_1_word") return;
+
+    const btn = e.target.closest("button[data-letter-id]");
+    if (!btn) return;
+    const letterId = btn.dataset.letterId;
+    const entry = state.play.wordGame.pool.find((x) => x.id === letterId);
+    if (!entry || entry.used) return;
+
+    const emptyIdx = state.play.wordGame.slots.findIndex((x) => x === "");
+    if (emptyIdx === -1) return;
+    entry.used = true;
+    state.play.wordGame.slots[emptyIdx] = entry.char;
+    await playLetterClickSound();
+
+    const answer = state.play.wordGame.answer;
+    if (!state.play.wordGame.slots.includes("")) {
+      await playDropSound(state.play.wordGame.slots.join("") === answer);
+    }
+    renderPlay();
+  });
+
+  els.wordAnswerSlots.addEventListener("click", async (e) => {
+    const topic = getPlayTopic();
+    if (!topic || topic.activityType !== "4_pics_1_word") return;
+
+    const btn = e.target.closest("button[data-slot-index]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.slotIndex);
+    if (state.play.fixedHintIndices.includes(idx)) return;
+    const char = state.play.wordGame.slots[idx];
+    if (!char) return;
+    state.play.wordGame.slots[idx] = "";
+    syncWordPoolUsageFromSlots();
+    await playLetterClickSound();
+    renderPlay();
+  });
+
+  els.resetWordBtn.addEventListener("click", async () => {
+    const topic = getPlayTopic();
+    if (!topic || topic.activityType !== "4_pics_1_word") return;
+    state.play.letterHintIndices = buildRandomLetterHintIndices(sanitizeAnswer(topic.fourPicsWord.answer || ""));
+    state.play.fixedHintIndices = [];
+    state.play.hintIndex = 0;
+    resetWordGame(topic);
+    state.play.completionShown = false;
+    closeHintModal();
+    await playResetSound();
+    renderPlay();
+  });
+
+  els.wordHintBtn.addEventListener("click", () => {
+    const topic = getPlayTopic();
+    if (!topic || topic.activityType !== "4_pics_1_word") return;
+    openHintModal();
+  });
+
+  els.closeHintBtn.addEventListener("click", closeHintModal);
+  els.nextHintBtn.addEventListener("click", () => {
+    const topic = getPlayTopic();
+    if (!topic || topic.activityType !== "4_pics_1_word") return;
+    const hints = getWordHints(topic);
+    const totalSteps = hints.length > 0 ? hints.length : 1;
+    if (state.play.hintIndex >= totalSteps - 1) return;
+    state.play.hintIndex += 1;
+    renderHintModal(topic);
   });
 
   els.topicsTableBody.addEventListener("click", async (e) => {
@@ -1078,7 +1619,10 @@ function attachEvents() {
     }
   });
 
-  els.backHomeBtn.addEventListener("click", renderHome);
+  els.backHomeBtn.addEventListener("click", () => {
+    closeHintModal();
+    renderHome();
+  });
   els.resetAllBtn.addEventListener("click", async () => {
     await reloadFromJson();
   });
@@ -1096,8 +1640,18 @@ function attachEvents() {
   });
 
   els.closeImageModalBtn.addEventListener("click", closeImageModal);
+  els.nextSuccessBtn.addEventListener("click", () => {
+    const topicId = els.nextSuccessBtn.dataset.topicId || "";
+    if (!topicId) {
+      closeSuccessModal();
+      return;
+    }
+    closeSuccessModal();
+    startPlay(topicId);
+  });
+  els.closeSuccessBtn.addEventListener("click", closeSuccessModal);
 
-  [els.helpModal, els.itemModal, els.zoneModal, els.imageModal].forEach((modal) => {
+  [els.helpModal, els.itemModal, els.zoneModal, els.imageModal, els.successModal, els.hintModal].forEach((modal) => {
     modal.addEventListener("click", (e) => {
       if (e.target === modal) {
         modal.classList.add("hidden");
@@ -1110,6 +1664,7 @@ function attachEvents() {
   bindZoomClick(els.mappingWorkspace);
   bindZoomClick(els.itemBank);
   bindZoomClick(els.playZones);
+  bindZoomClick(els.wordPlayImages);
 
   attachEditorInputSync();
 }
